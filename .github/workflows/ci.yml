@@ -1,0 +1,40 @@
+name: Simulation CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install project
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]"
+      - name: Run regression tests
+        run: python -m pytest
+      - name: Run deterministic paired comparison
+        run: python experiments/run_comparison.py --steps 35 --seed 7 --output artifacts/ci-comparison.json
+      - name: Exercise strict energy budget
+        run: python experiments/run_comparison.py --steps 35 --seed 7 --energy-budget 8 --output artifacts/ci-budget.json
+      - name: Validate machine-readable JSON exports
+        run: |
+          python -c "import json; a=json.load(open('artifacts/ci-comparison.json')); b=json.load(open('artifacts/ci-budget.json')); assert len(a['policies'])==3; assert all(v['summary']['total_sensing_energy_j']<=8.00000001 for v in b['policies'].values())"
