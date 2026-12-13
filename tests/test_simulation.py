@@ -11,7 +11,7 @@ def test_run_comparison_is_deterministic_for_fixed_seed():
     a = run_comparison(scenario=scenario)
     b = run_comparison(scenario=scenario)
     assert a == b
-    assert set(a["policies"]) == {"adaptive", "round_robin", "always_on"}
+    assert set(a["policies"]) == {"adaptive", "lookahead", "round_robin", "always_on"}
 
 
 def test_policies_share_exact_same_truth_at_every_step():
@@ -65,3 +65,42 @@ def test_invalid_scenarios_rejected():
         Outage("flow", 5, 4)
     with pytest.raises(ValueError, match="unknown"):
         run_comparison(scenario=ScenarioConfig(steps=5, outages=(Outage("missing", 0, 3),)))
+
+
+def test_lookahead_actions_match_predicted_posterior_trace():
+    result = run_comparison(scenario=ScenarioConfig(steps=12))
+    for row in result["policies"]["lookahead"]["trace"]:
+        assert row["predicted_posterior_covariance_trace"] == pytest.approx(
+            row["posterior_covariance_trace"], abs=1e-9
+        )
+        assert "covariance_target_feasible_for_policy_actions" in row
+
+
+def test_no_future_outage_oracle_leaks_into_early_lookahead():
+    # Outages are not supplied to the planner. Before the outage begins,
+    # schedules and posterior covariances must be identical.
+    before = run_comparison(scenario=ScenarioConfig(
+        steps=12, seed=10, outages=(Outage("flow", 7, 9),)
+    ))
+    after = run_comparison(scenario=ScenarioConfig(
+        steps=12, seed=10, outages=(Outage("flow", 8, 10),)
+    ))
+    one = before["policies"]["lookahead"]["trace"][:7]
+    two = after["policies"]["lookahead"]["trace"][:7]
+    assert one == two
+
+
+def test_lookahead_never_exceeds_zero_energy_budget():
+    result = run_comparison(scenario=ScenarioConfig(steps=8, energy_budget_j=0))
+    for policy in result["policies"].values():
+        assert policy["summary"]["total_sensing_energy_j"] == 0
+        assert policy["summary"]["idle_steps"] == 8
+
+
+def test_comparison_exposes_distinct_planning_metrics():
+    result = run_comparison(scenario=ScenarioConfig(steps=10, seed=12))
+    assert result["protocol"].endswith("v0.2")
+    assert result["comparison"]["lookahead_minus_adaptive_rmse"] == pytest.approx(
+        result["policies"]["lookahead"]["summary"]["state_rmse"]
+        - result["policies"]["adaptive"]["summary"]["state_rmse"]
+    )

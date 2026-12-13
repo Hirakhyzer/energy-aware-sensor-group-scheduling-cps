@@ -1,4 +1,4 @@
-"""Reproducible paired simulation of adaptive, fixed, and always-on sensing."""
+"""Paired synthetic CPS experiments with four causal scheduling policies."""
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
@@ -11,7 +11,7 @@ from .estimator import predict, update
 from .model import LinearCPS, finite_real, nonnegative_integer
 from .scheduler import SchedulerConfig, select_action
 
-POLICIES = ("adaptive", "round_robin", "always_on")
+POLICIES = ("adaptive", "lookahead", "round_robin", "always_on")
 
 
 @dataclass(frozen=True)
@@ -101,6 +101,7 @@ def _run_policy(
             system, P_prior, available,
             step=step, policy=policy, config=scheduler,
             previous_group=previous_group, remaining_energy_j=remaining,
+            steps_remaining=scenario.steps - step,
         )
         H, R = system.observation_model(decision.sensors)
         measured = observations[step, [indices[name] for name in decision.sensors]]
@@ -127,7 +128,7 @@ def _run_policy(
             "predicted_posterior_covariance_trace": decision.predicted_posterior_trace,
             "posterior_covariance_trace": posterior_trace,
             "covariance_target_violated": bool(violation),
-            "covariance_target_feasible_for_group_choices": decision.cap_feasible,
+            "covariance_target_feasible_for_policy_actions": decision.cap_feasible,
             "state_error_l2": error,
             "truth": truth[step].tolist(),
             "estimated_state": state_estimate.tolist(),
@@ -170,13 +171,21 @@ def run_comparison(
     }
     base = policies["always_on"]["summary"]["total_sensing_energy_j"]
     adaptive_energy = policies["adaptive"]["summary"]["total_sensing_energy_j"]
+    lookahead_energy = policies["lookahead"]["summary"]["total_sensing_energy_j"]
     comparison = {
         "adaptive_energy_reduction_vs_always_on_fraction": (
             (base - adaptive_energy) / base if base > 0 else None
-        )
+        ),
+        "lookahead_energy_reduction_vs_always_on_fraction": (
+            (base - lookahead_energy) / base if base > 0 else None
+        ),
+        "lookahead_minus_adaptive_rmse": (
+            policies["lookahead"]["summary"]["state_rmse"]
+            - policies["adaptive"]["summary"]["state_rmse"]
+        ),
     }
     return {
-        "protocol": "paired-synthetic-sensor-group-scheduling-v0.1",
+        "protocol": "paired-synthetic-sensor-group-scheduling-v0.2",
         "boundary": "Synthetic reduced-order linear CPS. Energy is assumed sensing activation energy only; covariance is not a formal safety guarantee.",
         "scenario": {
             "steps": scenario.steps,
