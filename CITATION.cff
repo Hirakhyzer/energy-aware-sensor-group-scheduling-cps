@@ -7,8 +7,8 @@ authors:
     given-names: Hira
 repository-code: "https://github.com/Hirakhyzer/energy-aware-sensor-group-scheduling-cps"
 license: MIT
-version: 0.1.0
-date-released: 2026-12-12
+version: 0.2.0
+date-released: 2026-12-13
 keywords:
   - cyber-physical systems
   - energy-aware scheduling

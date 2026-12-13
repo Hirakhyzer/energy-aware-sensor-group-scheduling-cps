@@ -12,6 +12,24 @@
 
 This repository develops the *temporal scheduling* problem, complementing [physics-guided-sensor-group-selection](https://github.com/Hirakhyzer/physics-guided-sensor-group-selection), which studies selecting a suitable *set* of sensors.
 
+## What's new in v0.2 (2026-12-13)
+
+- **Finite-horizon lookahead scheduler** (`lookahead`): exhaustive covariance-only planning across up to four discrete steps; default horizon three. The scheduler applies only its first decision and replans at the next step.
+- **Cumulative energy-aware planning:** Every hypothetical plan must fit the remaining energy budget. Available sensor groups are evaluated against the *current* availability; future outages and future measurements are never supplied to the planner.
+- **Uncertainty-aware trade-off:** The current-step covariance target is treated as a preference for attainable actions, and future target violations receive an explicit soft penalty. If no current feasible action exists, the fallback minimizes predicted covariance rather than asserting safety.
+- **Multi-seed research evidence:** Paired bootstrap comparisons resample independent synthetic **seeds**, not correlated consecutive time steps. All four policies share the same generated truth and sensor-noise realizations within each seed.
+- **Improved reporting:** All-on covariance-target feasibility is evaluated against the actions actually available to the all-on baseline; the policy-specific field is `covariance_target_feasible_for_policy_actions`.
+
+Run the new multi-seed comparison:
+
+```bash
+python experiments/run_seed_sweep.py --seeds 7,11,19,23,31 --steps 120 --lookahead-steps 3 --output artifacts/seed-sweep.json
+```
+
+The seed-bootstrap percentile intervals are **descriptive, not significance tests**. The lookahead planner is a bounded, receding-horizon search under an assumed fixed future availability, not an optimal infinite-horizon control algorithm.
+
+See [CHANGELOG.md](CHANGELOG.md) and [docs/METHODOLOGY.md](docs/METHODOLOGY.md).
+
 ## Research contributions in v0.1
 
 1. **Causal, budget-aware dynamic scheduling:** At each step the scheduler compares idle sensing and complete predefined sensor groups using *predicted* Kalman covariance, a sensing-energy proxy, and switching penalties. It does not inspect hidden plant truth.
@@ -72,7 +90,8 @@ The CLI writes a JSON file with the configuration, each policy's summary, and ti
 
 | Policy | Behavior | Comparison boundary |
 | --- | --- | --- |
-| `adaptive` | One dynamically selected full group, or idle, with covariance, energy, and switching considerations | Main algorithm |
+| `adaptive` | One dynamically selected full group, or idle, with covariance, energy, and switching considerations | One-step reference |
+| `lookahead` | Evaluate candidate sequences over a bounded horizon using covariance, remaining budget and switching costs; execute only the first action | Proposed v0.2 scheduling policy |
 | `round_robin` | Cycle through available full groups in a fixed order | Static schedule baseline |
 | `always_on` | Read all available sensors at each step | Higher-sensing-energy reference, not an equally constrained group policy |
 
@@ -84,10 +103,12 @@ When an energy budget is supplied, all policies obey the same budget ceiling. An
 src/cps_sensor_scheduler/
   model.py           # Validated plant, sensors, groups
   estimator.py       # Kalman prediction / Joseph-form update
-  scheduler.py       # Adaptive and baseline decisions
+  scheduler.py       # Adaptive, lookahead and reference-policy decisions
   simulation.py      # Paired synthetic experiments and metrics
+  statistics.py      # Seed-level paired bootstrap comparisons
   benchmarks.py      # Transparent 3-state coupled-process model
 experiments/run_comparison.py
+experiments/run_seed_sweep.py
 tests/
 docs/METHODOLOGY.md
 .github/workflows/ci.yml
@@ -99,8 +120,8 @@ See [docs/METHODOLOGY.md](docs/METHODOLOGY.md) for assumptions, precise scheduli
 
 ## Research roadmap
 
-- **v0.2:** uncertainty-aware long-horizon planning, dwell-time/hysteresis, sensing-latency models, and sensitivity sweeps.
-- **v0.3:** multi-domain reduced-order simulations and more realistic correlated outages.
+- **v0.2 (implemented):** bounded receding-horizon planning, cumulative budget accounting, and paired multi-seed evaluation.
+- **v0.3 (proposed):** dwell-time/hysteresis models, sensing-latency models, more realistic correlated outages, and multiple reduced-order domains.
 - **Later:** proof-oriented resource guarantees, parameter uncertainty, calibrated simulators, and external trace playback—without requiring physical hardware.
 
 ## License
