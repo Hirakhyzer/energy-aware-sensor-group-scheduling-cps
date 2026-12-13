@@ -16,6 +16,8 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=7)
     parser.add_argument("--energy-budget", type=float, default=None,
                         help="Optional cumulative sensing energy budget, joules (same for all policies).")
+    parser.add_argument("--lookahead-steps", type=int, default=3,
+                        help="Planning horizon for the causal lookahead policy (1..4).")
     parser.add_argument("--covariance-limit", type=float, default=0.20,
                         help="Upper target on predicted posterior covariance trace.")
     parser.add_argument("--outage-sensor", default="flow")
@@ -28,7 +30,10 @@ def main() -> None:
         steps=args.steps, seed=args.seed, energy_budget_j=args.energy_budget,
         outages=(Outage(args.outage_sensor, args.outage_start, args.outage_end),),
     )
-    scheduler = SchedulerConfig(covariance_trace_limit=args.covariance_limit)
+    scheduler = SchedulerConfig(
+        covariance_trace_limit=args.covariance_limit,
+        lookahead_steps=args.lookahead_steps,
+    )
     evidence = run_comparison(scenario=scenario, scheduler=scheduler)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(

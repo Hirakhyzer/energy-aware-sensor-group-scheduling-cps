@@ -37,4 +37,9 @@ jobs:
         run: python experiments/run_comparison.py --steps 35 --seed 7 --energy-budget 8 --output artifacts/ci-budget.json
       - name: Validate machine-readable JSON exports
         run: |
-          python -c "import json; a=json.load(open('artifacts/ci-comparison.json')); b=json.load(open('artifacts/ci-budget.json')); assert len(a['policies'])==3; assert all(v['summary']['total_sensing_energy_j']<=8.00000001 for v in b['policies'].values())"
+          python -c "import json; a=json.load(open('artifacts/ci-comparison.json')); b=json.load(open('artifacts/ci-budget.json')); assert set(a['policies'])=={'adaptive','lookahead','round_robin','always_on'}; assert all(v['summary']['total_sensing_energy_j']<=8.00000001 for v in b['policies'].values())"
+      - name: Multi-seed paired bootstrap smoke test
+        run: python experiments/run_seed_sweep.py --steps 12 --seeds 7,11 --lookahead-steps 2 --energy-budget 5 --bootstrap-samples 150 --output artifacts/ci-seed-sweep.json
+      - name: Validate paired seed evidence
+        run: |
+          python -c "import json; r=json.load(open('artifacts/ci-seed-sweep.json')); assert len(r['records'])==2; assert r['comparisons']['lookahead_vs_adaptive_state_rmse']['pairs']==2; assert all(s['policies']['lookahead']['total_sensing_energy_j']<=5.00000001 for s in r['records'])"
